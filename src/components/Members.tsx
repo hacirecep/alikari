@@ -1,0 +1,327 @@
+import { useState } from 'react'
+import type { FormEvent } from 'react'
+import type { User } from 'firebase/auth'
+import type { Member, Payment } from '../lib/types'
+import { addMember, deleteMember, deletePayment, updateMember } from '../lib/firestore'
+import { currencyFormat, monthLabel, todayISO } from '../lib/utils'
+
+interface Props {
+  members: Member[]
+  payments: Payment[]
+  user: User
+}
+
+const emptyForm = {
+  email: '',
+  name: '',
+  phone: '',
+  monthlyFee: '',
+  joinDate: todayISO(),
+  active: true,
+}
+
+function Members({ members, payments, user }: Props) {
+  const [form, setForm] = useState(emptyForm)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  const [detailMember, setDetailMember] = useState<Member | null>(null)
+
+  const resetForm = () => {
+    setForm({ ...emptyForm, joinDate: todayISO() })
+    setEditingId(null)
+  }
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    setError('')
+    const email = form.email.trim()
+    const name = form.name.trim()
+    const fee = Number(form.monthlyFee)
+    if (!email || !name || Number.isNaN(fee) || fee <= 0) return
+
+    if (!editingId && members.some((m) => m.name.toLowerCase() === name.toLowerCase())) {
+      setError('Bu isimde bir üye zaten kayıtlı.')
+      return
+    }
+
+    try {
+      if (editingId) {
+        await updateMember(editingId, {
+          email,
+          name,
+          phone: form.phone.trim(),
+          monthlyFee: fee,
+          joinDate: form.joinDate,
+          active: form.active,
+        })
+      } else {
+        await addMember({
+          accountEmail: user.email ?? '',
+          email,
+          name,
+          phone: form.phone.trim(),
+          monthlyFee: fee,
+          joinDate: form.joinDate,
+          active: form.active,
+        })
+      }
+      resetForm()
+    } catch {
+      setError('Kaydedilemedi. Firestore güvenlik kurallarını kontrol edin.')
+    }
+  }
+
+  const handleEdit = (m: Member) => {
+    setEditingId(m.id)
+    setForm({
+      email: m.email,
+      name: m.name,
+      phone: m.phone,
+      monthlyFee: String(m.monthlyFee),
+      joinDate: m.joinDate,
+      active: m.active,
+    })
+  }
+
+  const handleDelete = async (id: string) => {
+    if (!window.confirm('Bu üyeyi ve tüm ödeme kayıtlarını silmek istediğinize emin misiniz?')) return
+    try {
+      await Promise.all(payments.filter((p) => p.memberId === id).map((p) => deletePayment(p.id)))
+      await deleteMember(id)
+    } catch {
+      setError('Silinemedi. Firestore güvenlik kurallarını kontrol edin.')
+    }
+  }
+
+  const toggleActive = (m: Member) => {
+    updateMember(m.id, { active: !m.active })
+  }
+
+  const detailPayments = detailMember
+    ? payments.filter((p) => p.memberId === detailMember.id).sort((a, b) => b.date.localeCompare(a.date))
+    : []
+  const detailTotalPaid = detailPayments.reduce((sum, p) => sum + p.amount, 0)
+
+  return (
+    <div>
+      <div className="page-title">
+        <h1>Üyeler</h1>
+        <p>Üye bilgilerini ve aylık yardım tutarlarını yönetin</p>
+      </div>
+
+      <form className="card section" onSubmit={handleSubmit}>
+        <h2>{editingId ? 'Üyeyi Düzenle' : 'Yeni Üye Ekle'}</h2>
+        {error && <div className="form-error">{error}</div>}
+        <div className="form-grid">
+          <div className="field">
+            <label htmlFor="email">E-posta</label>
+            <input
+              id="email"
+              type="email"
+              value={form.email}
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
+              placeholder="uye@ornek.com"
+              required
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="name">Ad Soyad</label>
+            <input
+              id="name"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              placeholder="Ad Soyad"
+              required
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="phone">Telefon</label>
+            <input
+              id="phone"
+              value={form.phone}
+              onChange={(e) => setForm({ ...form, phone: e.target.value })}
+              placeholder="0532 000 00 00"
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="fee">Aylık Tutar (₺)</label>
+            <input
+              id="fee"
+              type="number"
+              min="0"
+              step="1"
+              value={form.monthlyFee}
+              onChange={(e) => setForm({ ...form, monthlyFee: e.target.value })}
+              placeholder="100"
+              required
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="joinDate">Katılım Tarihi</label>
+            <input
+              id="joinDate"
+              type="date"
+              value={form.joinDate}
+              onChange={(e) => setForm({ ...form, joinDate: e.target.value })}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="active">Durum</label>
+            <select
+              id="active"
+              value={form.active ? 'active' : 'passive'}
+              onChange={(e) => setForm({ ...form, active: e.target.value === 'active' })}
+            >
+              <option value="active">Aktif</option>
+              <option value="passive">Pasif</option>
+            </select>
+          </div>
+        </div>
+        <div className="form-actions">
+          <button type="submit" className="btn btn-primary">
+            {editingId ? 'Kaydet' : 'Üye Ekle'}
+          </button>
+          {editingId && (
+            <button type="button" className="btn btn-secondary" onClick={resetForm}>
+              Vazgeç
+            </button>
+          )}
+        </div>
+      </form>
+
+      <div className="card">
+        <h2>Üye Listesi ({members.length})</h2>
+        {members.length === 0 ? (
+          <div className="empty-state">Henüz üye eklenmedi.</div>
+        ) : (
+          <div className="table-wrap">
+            <table className="data">
+              <thead>
+                <tr>
+                  <th>Dernek E-postası</th>
+                  <th>Ad Soyad</th>
+                  <th>E-posta</th>
+                  <th>Telefon</th>
+                  <th>Aylık Tutar</th>
+                  <th>Katılım</th>
+                  <th>Durum</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {members.map((m) => (
+                  <tr key={m.id}>
+                    <td data-label="Dernek E-postası">{m.accountEmail || '-'}</td>
+                    <td data-label="Ad Soyad">
+                      <button type="button" className="member-name-link" onClick={() => setDetailMember(m)}>
+                        {m.name}
+                      </button>
+                    </td>
+                    <td data-label="E-posta">{m.email || '-'}</td>
+                    <td data-label="Telefon">{m.phone || '-'}</td>
+                    <td data-label="Aylık Tutar">{currencyFormat(m.monthlyFee)}</td>
+                    <td data-label="Katılım">{m.joinDate}</td>
+                    <td data-label="Durum">
+                      <button
+                        type="button"
+                        className={`badge ${m.active ? 'badge-success' : 'badge-danger'}`}
+                        onClick={() => toggleActive(m)}
+                      >
+                        {m.active ? 'Aktif' : 'Pasif'}
+                      </button>
+                    </td>
+                    <td data-label="İşlem">
+                      <div className="row-actions">
+                        <button type="button" className="btn btn-secondary btn-small" onClick={() => handleEdit(m)}>
+                          Düzenle
+                        </button>
+                        <button type="button" className="btn btn-danger btn-small" onClick={() => handleDelete(m.id)}>
+                          Sil
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {detailMember && (
+        <div className="modal-overlay" onClick={() => setDetailMember(null)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div>
+                <h2>{detailMember.name}</h2>
+                <span className={`badge ${detailMember.active ? 'badge-success' : 'badge-danger'}`}>
+                  {detailMember.active ? 'Aktif' : 'Pasif'}
+                </span>
+              </div>
+              <button type="button" className="modal-close" onClick={() => setDetailMember(null)} aria-label="Kapat">
+                ×
+              </button>
+            </div>
+
+            <div className="member-detail-grid">
+              <div className="member-detail-item">
+                <div className="label">Kaydeden Hesap</div>
+                <div className="value">{detailMember.accountEmail || '-'}</div>
+              </div>
+              <div className="member-detail-item">
+                <div className="label">E-posta</div>
+                <div className="value">{detailMember.email || '-'}</div>
+              </div>
+              <div className="member-detail-item">
+                <div className="label">Telefon</div>
+                <div className="value">{detailMember.phone || '-'}</div>
+              </div>
+              <div className="member-detail-item">
+                <div className="label">Aylık Tutar</div>
+                <div className="value">{currencyFormat(detailMember.monthlyFee)}</div>
+              </div>
+              <div className="member-detail-item">
+                <div className="label">Katılım Tarihi</div>
+                <div className="value">{detailMember.joinDate}</div>
+              </div>
+              <div className="member-detail-item">
+                <div className="label">Toplam Ödenen</div>
+                <div className="value">{currencyFormat(detailTotalPaid)}</div>
+              </div>
+            </div>
+
+            <h3>Ödeme Geçmişi</h3>
+            {detailPayments.length === 0 ? (
+              <div className="empty-state">Bu üyeye ait ödeme kaydı yok.</div>
+            ) : (
+              <div className="table-wrap">
+                <table className="data">
+                  <thead>
+                    <tr>
+                      <th>Tarih</th>
+                      <th>Ay</th>
+                      <th>Tutar</th>
+                      <th>Not</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {detailPayments.map((p) => (
+                      <tr key={p.id}>
+                        <td data-label="Tarih">{p.date}</td>
+                        <td data-label="Ay">{monthLabel(p.month)}</td>
+                        <td data-label="Tutar">{currencyFormat(p.amount)}</td>
+                        <td data-label="Not">{p.note || '-'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default Members
