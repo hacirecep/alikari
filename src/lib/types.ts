@@ -1,9 +1,9 @@
 export interface Member {
   id: string
   accountEmail: string
-  email: string
   name: string
   phone: string
+  address: string
   monthlyFee: number
   joinDate: string // YYYY-MM-DD
   active: boolean
