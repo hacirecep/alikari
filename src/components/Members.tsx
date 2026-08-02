@@ -95,6 +95,7 @@ function Members({ members, payments, user }: Props) {
       active: m.active,
     })
     setError('')
+    setDetailMember(null)
     setShowForm(true)
   }
 
@@ -103,6 +104,7 @@ function Members({ members, payments, user }: Props) {
     try {
       await Promise.all(payments.filter((p) => p.memberId === id).map((p) => deletePayment(p.id)))
       await deleteMember(id)
+      setDetailMember(null)
     } catch {
       setError('Silinemedi. Firestore güvenlik kurallarını kontrol edin.')
     }
@@ -133,20 +135,17 @@ function Members({ members, payments, user }: Props) {
             <table className="data">
               <thead>
                 <tr>
-                  <th>Dernek E-postası</th>
                   <th>Ad Soyad</th>
                   <th>Telefon</th>
                   <th>Adres</th>
                   <th>Aylık Tutar</th>
                   <th>Katılım</th>
                   <th>Durum</th>
-                  <th></th>
                 </tr>
               </thead>
               <tbody>
                 {members.map((m) => (
                   <tr key={m.id}>
-                    <td data-label="Dernek E-postası">{m.accountEmail || '-'}</td>
                     <td data-label="Ad Soyad">
                       <button type="button" className="member-name-link" onClick={() => setDetailMember(m)}>
                         {m.name}
@@ -164,16 +163,6 @@ function Members({ members, payments, user }: Props) {
                       >
                         {m.active ? 'Aktif' : 'Pasif'}
                       </button>
-                    </td>
-                    <td data-label="İşlem">
-                      <div className="row-actions">
-                        <button type="button" className="btn btn-secondary btn-small" onClick={() => handleEdit(m)}>
-                          Düzenle
-                        </button>
-                        <button type="button" className="btn btn-danger btn-small" onClick={() => handleDelete(m.id)}>
-                          Sil
-                        </button>
-                      </div>
                     </td>
                   </tr>
                 ))}
@@ -284,9 +273,17 @@ function Members({ members, payments, user }: Props) {
                   {detailMember.active ? 'Aktif' : 'Pasif'}
                 </span>
               </div>
-              <button type="button" className="modal-close" onClick={() => setDetailMember(null)} aria-label="Kapat">
-                ×
-              </button>
+              <div className="row-actions">
+                <button type="button" className="btn btn-secondary btn-small" onClick={() => handleEdit(detailMember)}>
+                  Düzenle
+                </button>
+                <button type="button" className="btn btn-danger btn-small" onClick={() => handleDelete(detailMember.id)}>
+                  Sil
+                </button>
+                <button type="button" className="modal-close" onClick={() => setDetailMember(null)} aria-label="Kapat">
+                  ×
+                </button>
+              </div>
             </div>
 
             <div className="member-detail-grid">

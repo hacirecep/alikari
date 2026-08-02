@@ -1,5 +1,5 @@
 import type { Member, Payment } from '../lib/types'
-import { currencyFormat, currentMonthKey, monthLabel } from '../lib/utils'
+import { currencyFormat, currentMonthKey, monthKeyFromDate, monthLabel, monthsInRange } from '../lib/utils'
 
 interface Props {
   members: Member[]
@@ -9,16 +9,32 @@ interface Props {
 function Dashboard({ members, payments }: Props) {
   const month = currentMonthKey()
   const activeMembers = members.filter((m) => m.active)
-  const paidIdsThisMonth = new Set(
-    payments.filter((p) => p.month === month).map((p) => p.memberId),
-  )
-  const unpaidActive = activeMembers.filter((m) => !paidIdsThisMonth.has(m.id))
   const expected = activeMembers.reduce((sum, m) => sum + m.monthlyFee, 0)
   const collectedThisMonth = payments
     .filter((p) => p.month === month)
     .reduce((sum, p) => sum + p.amount, 0)
   const collectedAllTime = payments.reduce((sum, p) => sum + p.amount, 0)
   const rate = expected > 0 ? Math.min(100, Math.round((collectedThisMonth / expected) * 100)) : 0
+
+  const paidMonthsByMember = new Map<string, Set<string>>()
+  for (const p of payments) {
+    if (!paidMonthsByMember.has(p.memberId)) paidMonthsByMember.set(p.memberId, new Set())
+    paidMonthsByMember.get(p.memberId)!.add(p.month)
+  }
+
+  const dueList = activeMembers.map((m) => {
+    const joinMonth = monthKeyFromDate(m.joinDate)
+    const months = joinMonth <= month ? monthsInRange(joinMonth, month) : []
+    const paidMonths = paidMonthsByMember.get(m.id) ?? new Set<string>()
+    const unpaidMonths = months.filter((mo) => !paidMonths.has(mo))
+    const overdueMonths = unpaidMonths.filter((mo) => mo < month)
+    const currentUnpaid = unpaidMonths.includes(month)
+    const debt = unpaidMonths.length * m.monthlyFee
+    return { member: m, overdueMonths, currentUnpaid, debt }
+  })
+
+  const overdueMembers = dueList.filter((d) => d.overdueMonths.length > 0)
+  const upcomingMembers = dueList.filter((d) => d.overdueMonths.length === 0 && d.currentUnpaid)
 
   const recentPayments = [...payments].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6)
 
@@ -58,9 +74,41 @@ function Dashboard({ members, payments }: Props) {
       </div>
 
       <div className="section card">
-        <h2>Bu Ay Ödemesi Bekleyenler ({unpaidActive.length})</h2>
-        {unpaidActive.length === 0 ? (
-          <div className="empty-state">Tüm aktif üyeler bu ayki yardımını ödedi.</div>
+        <h2>Geciken Üyeler ({overdueMembers.length})</h2>
+        {overdueMembers.length === 0 ? (
+          <div className="empty-state">Geciken ödemesi olan üye yok.</div>
+        ) : (
+          <div className="table-wrap">
+            <table className="data">
+              <thead>
+                <tr>
+                  <th>Üye</th>
+                  <th>Telefon</th>
+                  <th>Gecikme</th>
+                  <th>Borç</th>
+                </tr>
+              </thead>
+              <tbody>
+                {overdueMembers.map(({ member: m, overdueMonths, debt }) => (
+                  <tr key={m.id}>
+                    <td data-label="Üye">{m.name}</td>
+                    <td data-label="Telefon">{m.phone || '-'}</td>
+                    <td data-label="Gecikme">
+                      <span className="badge badge-danger">{overdueMonths.length} ay</span>
+                    </td>
+                    <td data-label="Borç">{currencyFormat(debt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <div className="section card">
+        <h2>Yaklaşan Ödemeler ({upcomingMembers.length})</h2>
+        {upcomingMembers.length === 0 ? (
+          <div className="empty-state">Bu ay için bekleyen ödeme yok.</div>
         ) : (
           <div className="table-wrap">
             <table className="data">
@@ -72,7 +120,7 @@ function Dashboard({ members, payments }: Props) {
                 </tr>
               </thead>
               <tbody>
-                {unpaidActive.map((m) => (
+                {upcomingMembers.map(({ member: m }) => (
                   <tr key={m.id}>
                     <td data-label="Üye">{m.name}</td>
                     <td data-label="Telefon">{m.phone || '-'}</td>
