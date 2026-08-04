@@ -1,3 +1,8 @@
+export interface FeeChange {
+  effectiveMonth: string // YYYY-MM
+  amount: number
+}
+
 export interface Member {
   id: string
   accountEmail: string
@@ -5,6 +10,7 @@ export interface Member {
   phone: string
   address: string
   monthlyFee: number
+  feeHistory?: FeeChange[]
   joinDate: string // YYYY-MM-DD
   active: boolean
 }
@@ -19,4 +25,4 @@ export interface Payment {
   note: string
 }
 
-export type Tab = 'dashboard' | 'members' | 'payments'
+export type Tab = 'dashboard' | 'members' | 'payments' | 'settings'

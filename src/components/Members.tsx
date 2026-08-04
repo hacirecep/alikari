@@ -26,6 +26,7 @@ function Members({ members, payments, user }: Props) {
   const [error, setError] = useState('')
   const [detailMember, setDetailMember] = useState<Member | null>(null)
   const [showForm, setShowForm] = useState(false)
+  const defaultMonthlyFee = members[0]?.monthlyFee ?? 100
 
   const resetForm = () => {
     setForm({ ...emptyForm, joinDate: todayISO() })
@@ -33,7 +34,8 @@ function Members({ members, payments, user }: Props) {
   }
 
   const openAddForm = () => {
-    resetForm()
+    setForm({ ...emptyForm, joinDate: todayISO(), monthlyFee: String(defaultMonthlyFee) })
+    setEditingId(null)
     setError('')
     setShowForm(true)
   }
@@ -131,44 +133,66 @@ function Members({ members, payments, user }: Props) {
         {members.length === 0 ? (
           <div className="empty-state">Henüz üye eklenmedi.</div>
         ) : (
-          <div className="table-wrap">
-            <table className="data">
-              <thead>
-                <tr>
-                  <th>Ad Soyad</th>
-                  <th>Telefon</th>
-                  <th>Adres</th>
-                  <th>Aylık Tutar</th>
-                  <th>Katılım</th>
-                  <th>Durum</th>
-                </tr>
-              </thead>
-              <tbody>
-                {members.map((m) => (
-                  <tr key={m.id}>
-                    <td data-label="Ad Soyad">
-                      <button type="button" className="member-name-link" onClick={() => setDetailMember(m)}>
-                        {m.name}
-                      </button>
-                    </td>
-                    <td data-label="Telefon">{m.phone || '-'}</td>
-                    <td data-label="Adres">{m.address || '-'}</td>
-                    <td data-label="Aylık Tutar">{currencyFormat(m.monthlyFee)}</td>
-                    <td data-label="Katılım">{m.joinDate}</td>
-                    <td data-label="Durum">
-                      <button
-                        type="button"
-                        className={`badge ${m.active ? 'badge-success' : 'badge-danger'}`}
-                        onClick={() => toggleActive(m)}
-                      >
-                        {m.active ? 'Aktif' : 'Pasif'}
-                      </button>
-                    </td>
+          <>
+            <div className="table-wrap members-desktop-table">
+              <table className="data">
+                <thead>
+                  <tr>
+                    <th>Ad Soyad</th>
+                    <th>Telefon</th>
+                    <th>Adres</th>
+                    <th>Aylık Tutar</th>
+                    <th>Katılım</th>
+                    <th>Durum</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {members.map((m) => (
+                    <tr key={m.id}>
+                      <td data-label="Ad Soyad">
+                        <button type="button" className="member-name-link" onClick={() => setDetailMember(m)}>
+                          {m.name}
+                        </button>
+                      </td>
+                      <td data-label="Telefon">{m.phone || '-'}</td>
+                      <td data-label="Adres">{m.address || '-'}</td>
+                      <td data-label="Aylık Tutar">{currencyFormat(m.monthlyFee)}</td>
+                      <td data-label="Katılım">{m.joinDate}</td>
+                      <td data-label="Durum">
+                        <button
+                          type="button"
+                          className={`badge ${m.active ? 'badge-success' : 'badge-danger'}`}
+                          onClick={() => toggleActive(m)}
+                        >
+                          {m.active ? 'Aktif' : 'Pasif'}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="members-mobile-list">
+              {members.map((m) => (
+                <div key={m.id} className="members-mobile-card">
+                  <div className="member-summary">
+                    <button type="button" className="member-name-link" onClick={() => setDetailMember(m)}>
+                      {m.name}
+                    </button>
+                    <span className="member-join-mobile">Katılım {m.joinDate}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className={`badge ${m.active ? 'badge-success' : 'badge-danger'}`}
+                    onClick={() => toggleActive(m)}
+                  >
+                    {m.active ? 'Aktif' : 'Pasif'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </>
         )}
       </div>
 
@@ -216,19 +240,21 @@ function Members({ members, payments, user }: Props) {
                     placeholder="Adres"
                   />
                 </div>
-                <div className="field">
-                  <label htmlFor="fee">Aylık Tutar (₺)</label>
-                  <input
-                    id="fee"
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={form.monthlyFee}
-                    onChange={(e) => setForm({ ...form, monthlyFee: e.target.value })}
-                    placeholder="100"
-                    required
-                  />
-                </div>
+                {editingId && (
+                  <div className="field">
+                    <label htmlFor="fee">Aylık Tutar (₺)</label>
+                    <input
+                      id="fee"
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={form.monthlyFee}
+                      onChange={(e) => setForm({ ...form, monthlyFee: e.target.value })}
+                      placeholder="100"
+                      required
+                    />
+                  </div>
+                )}
                 <div className="field">
                   <label htmlFor="joinDate">Katılım Tarihi</label>
                   <input
@@ -317,28 +343,43 @@ function Members({ members, payments, user }: Props) {
             {detailPayments.length === 0 ? (
               <div className="empty-state">Bu üyeye ait ödeme kaydı yok.</div>
             ) : (
-              <div className="table-wrap">
-                <table className="data">
-                  <thead>
-                    <tr>
-                      <th>Tarih</th>
-                      <th>Ay</th>
-                      <th>Tutar</th>
-                      <th>Not</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {detailPayments.map((p) => (
-                      <tr key={p.id}>
-                        <td data-label="Tarih">{p.date}</td>
-                        <td data-label="Ay">{monthLabel(p.month)}</td>
-                        <td data-label="Tutar">{currencyFormat(p.amount)}</td>
-                        <td data-label="Not">{p.note || '-'}</td>
+              <>
+                <div className="table-wrap member-detail-payments-desktop">
+                  <table className="data">
+                    <thead>
+                      <tr>
+                        <th>Tarih</th>
+                        <th>Ay</th>
+                        <th>Tutar</th>
+                        <th>Not</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {detailPayments.map((p) => (
+                        <tr key={p.id}>
+                          <td data-label="Tarih">{p.date}</td>
+                          <td data-label="Ay">{monthLabel(p.month)}</td>
+                          <td data-label="Tutar">{currencyFormat(p.amount)}</td>
+                          <td data-label="Not">{p.note || '-'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="member-detail-payments-mobile-list">
+                  {detailPayments.map((p) => (
+                    <div key={p.id} className="member-detail-payment-card">
+                      <div className="member-detail-payment-main">
+                        <div className="member-detail-payment-month">{monthLabel(p.month)}</div>
+                        <div className="member-detail-payment-meta">{p.date}</div>
+                        {p.note && p.note !== '-' && <div className="member-detail-payment-meta">{p.note}</div>}
+                      </div>
+                      <div className="member-detail-payment-amount">{currencyFormat(p.amount)}</div>
+                    </div>
+                  ))}
+                </div>
+              </>
             )}
           </div>
         </div>

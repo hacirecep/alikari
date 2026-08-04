@@ -1,5 +1,5 @@
 import type { Member, Payment } from '../lib/types'
-import { currencyFormat, currentMonthKey, monthKeyFromDate, monthLabel, monthsInRange } from '../lib/utils'
+import { computeMemberDue, currencyFormat, currentMonthKey, monthLabel } from '../lib/utils'
 
 interface Props {
   members: Member[]
@@ -16,20 +16,11 @@ function Dashboard({ members, payments }: Props) {
   const collectedAllTime = payments.reduce((sum, p) => sum + p.amount, 0)
   const rate = expected > 0 ? Math.min(100, Math.round((collectedThisMonth / expected) * 100)) : 0
 
-  const paidMonthsByMember = new Map<string, Set<string>>()
-  for (const p of payments) {
-    if (!paidMonthsByMember.has(p.memberId)) paidMonthsByMember.set(p.memberId, new Set())
-    paidMonthsByMember.get(p.memberId)!.add(p.month)
-  }
-
   const dueList = activeMembers.map((m) => {
-    const joinMonth = monthKeyFromDate(m.joinDate)
-    const months = joinMonth <= month ? monthsInRange(joinMonth, month) : []
-    const paidMonths = paidMonthsByMember.get(m.id) ?? new Set<string>()
-    const unpaidMonths = months.filter((mo) => !paidMonths.has(mo))
-    const overdueMonths = unpaidMonths.filter((mo) => mo < month)
-    const currentUnpaid = unpaidMonths.includes(month)
-    const debt = unpaidMonths.length * m.monthlyFee
+    const monthDues = computeMemberDue(m, payments, month)
+    const overdueMonths = monthDues.filter((d) => d.month < month)
+    const currentUnpaid = monthDues.some((d) => d.month === month)
+    const debt = monthDues.reduce((sum, d) => sum + d.remaining, 0)
     return { member: m, overdueMonths, currentUnpaid, debt }
   })
 
@@ -78,30 +69,44 @@ function Dashboard({ members, payments }: Props) {
         {overdueMembers.length === 0 ? (
           <div className="empty-state">Geciken ödemesi olan üye yok.</div>
         ) : (
-          <div className="table-wrap">
-            <table className="data">
-              <thead>
-                <tr>
-                  <th>Üye</th>
-                  <th>Telefon</th>
-                  <th>Gecikme</th>
-                  <th>Borç</th>
-                </tr>
-              </thead>
-              <tbody>
-                {overdueMembers.map(({ member: m, overdueMonths, debt }) => (
-                  <tr key={m.id}>
-                    <td data-label="Üye">{m.name}</td>
-                    <td data-label="Telefon">{m.phone || '-'}</td>
-                    <td data-label="Gecikme">
-                      <span className="badge badge-danger">{overdueMonths.length} ay</span>
-                    </td>
-                    <td data-label="Borç">{currencyFormat(debt)}</td>
+          <>
+            <div className="table-wrap dashboard-overdue-desktop">
+              <table className="data">
+                <thead>
+                  <tr>
+                    <th>Üye</th>
+                    <th>Telefon</th>
+                    <th>Gecikme</th>
+                    <th>Borç</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {overdueMembers.map(({ member: m, overdueMonths, debt }) => (
+                    <tr key={m.id}>
+                      <td data-label="Üye">{m.name}</td>
+                      <td data-label="Telefon">{m.phone || '-'}</td>
+                      <td data-label="Gecikme">
+                        <span className="badge badge-danger">{overdueMonths.length} ay</span>
+                      </td>
+                      <td data-label="Borç">{currencyFormat(debt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="dashboard-overdue-mobile-list">
+              {overdueMembers.map(({ member: m, overdueMonths, debt }) => (
+                <div key={m.id} className="dashboard-overdue-mobile-card">
+                  <div className="dashboard-overdue-main">
+                    <div className="dashboard-overdue-name">{m.name}</div>
+                    <div className="dashboard-overdue-meta">{overdueMonths.length} ay gecikme</div>
+                  </div>
+                  <div className="dashboard-overdue-amount">{currencyFormat(debt)}</div>
+                </div>
+              ))}
+            </div>
+          </>
         )}
       </div>
 
@@ -110,26 +115,40 @@ function Dashboard({ members, payments }: Props) {
         {upcomingMembers.length === 0 ? (
           <div className="empty-state">Bu ay için bekleyen ödeme yok.</div>
         ) : (
-          <div className="table-wrap">
-            <table className="data">
-              <thead>
-                <tr>
-                  <th>Üye</th>
-                  <th>Telefon</th>
-                  <th>Aylık Tutar</th>
-                </tr>
-              </thead>
-              <tbody>
-                {upcomingMembers.map(({ member: m }) => (
-                  <tr key={m.id}>
-                    <td data-label="Üye">{m.name}</td>
-                    <td data-label="Telefon">{m.phone || '-'}</td>
-                    <td data-label="Aylık Tutar">{currencyFormat(m.monthlyFee)}</td>
+          <>
+            <div className="table-wrap dashboard-upcoming-desktop">
+              <table className="data">
+                <thead>
+                  <tr>
+                    <th>Üye</th>
+                    <th>Telefon</th>
+                    <th>Aylık Tutar</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {upcomingMembers.map(({ member: m }) => (
+                    <tr key={m.id}>
+                      <td data-label="Üye">{m.name}</td>
+                      <td data-label="Telefon">{m.phone || '-'}</td>
+                      <td data-label="Aylık Tutar">{currencyFormat(m.monthlyFee)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="dashboard-upcoming-mobile-list">
+              {upcomingMembers.map(({ member: m }) => (
+                <div key={m.id} className="dashboard-simple-mobile-card">
+                  <div className="dashboard-simple-main">
+                    <div className="dashboard-simple-name">{m.name}</div>
+                    <div className="dashboard-simple-meta">Bu ay bekleniyor</div>
+                  </div>
+                  <div className="dashboard-simple-amount">{currencyFormat(m.monthlyFee)}</div>
+                </div>
+              ))}
+            </div>
+          </>
         )}
       </div>
 
@@ -138,28 +157,44 @@ function Dashboard({ members, payments }: Props) {
         {recentPayments.length === 0 ? (
           <div className="empty-state">Henüz kayıtlı ödeme yok.</div>
         ) : (
-          <div className="table-wrap">
-            <table className="data">
-              <thead>
-                <tr>
-                  <th>Tarih</th>
-                  <th>Üye</th>
-                  <th>Ay</th>
-                  <th>Tutar</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recentPayments.map((p) => (
-                  <tr key={p.id}>
-                    <td data-label="Tarih">{p.date}</td>
-                    <td data-label="Üye">{memberName(p.memberId)}</td>
-                    <td data-label="Ay">{monthLabel(p.month)}</td>
-                    <td data-label="Tutar">{currencyFormat(p.amount)}</td>
+          <>
+            <div className="table-wrap dashboard-recent-desktop">
+              <table className="data">
+                <thead>
+                  <tr>
+                    <th>Tarih</th>
+                    <th>Üye</th>
+                    <th>Ay</th>
+                    <th>Tutar</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {recentPayments.map((p) => (
+                    <tr key={p.id}>
+                      <td data-label="Tarih">{p.date}</td>
+                      <td data-label="Üye">{memberName(p.memberId)}</td>
+                      <td data-label="Ay">{monthLabel(p.month)}</td>
+                      <td data-label="Tutar">{currencyFormat(p.amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="dashboard-recent-mobile-list">
+              {recentPayments.map((p) => (
+                <div key={p.id} className="dashboard-simple-mobile-card">
+                  <div className="dashboard-simple-main">
+                    <div className="dashboard-simple-name">{memberName(p.memberId)}</div>
+                    <div className="dashboard-simple-meta">
+                      {monthLabel(p.month)} · {p.date}
+                    </div>
+                  </div>
+                  <div className="dashboard-simple-amount">{currencyFormat(p.amount)}</div>
+                </div>
+              ))}
+            </div>
+          </>
         )}
       </div>
     </div>
